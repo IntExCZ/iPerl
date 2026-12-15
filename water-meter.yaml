@@ -1,0 +1,130 @@
+esphome:
+  name: water-meter
+
+esp32:
+  board: esp-wrover-kit
+  framework:
+    type: arduino
+
+# Enable logging
+logger:
+#  level: VERBOSE
+#  logs: 
+#    wmbus: VERBOSE
+  
+# Enable Home Assistant API
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret ap_ssid
+  password: !secret ap_password
+  fast_connect: true # for hidden SSID
+  use_address: water-meter.smart.local
+
+#web_server:
+#  port: 80
+#  auth:
+#    username: !secret web_server_username
+#    password: !secret web_server_password
+#  local: true
+
+time:
+  - platform: sntp
+    id: time_sntp
+    timezone: Europe/Prague
+    servers:
+      - ntp.cesnet.cz
+    on_time_sync:
+      then:
+        - logger.log:
+            level: WARN
+            tag: "system"
+            format: "Synchronized NTP clock" 
+
+external_components:
+  #- source: github://SzczepanLeon/esphome-components@main
+  #  components: [ wmbus ]
+  #  refresh: 0d    
+  - source: custom_components # local directory "esphome/custom_components"
+  
+#C1101    wire    ESP32
+#1-GND    black   GND
+#2-3V3    white   3V3
+#3-GDO0   grey    GPIO04
+#4-CSN    purple  GPIO32 (CS)
+#5-SCK    blue    GPIO18 (CLK)
+#6-MOSI   yellow  GPIO23
+#7-MISO   orange  GPIO19
+#8-GDO2   green   GPIO21
+
+wmbus:
+  mosi_pin: GPIO23    ## SI
+  miso_pin: GPIO19    ## SO
+  clk_pin: GPIO18     ## SCK
+  cs_pin: GPIO32      ## CSN
+  gdo0_pin: GPIO04    ## GD00
+  gdo2_pin: GPIO21    ## GD02
+
+  log_all: true
+  all_drivers: false
+  #frequency: 434.475 # frekvence je proste 868
+  sync_mode: true # asi to bude lepsi
+
+button:
+  - platform: restart
+    id: water_meter_restart
+    name: "Water Meter Restart"
+
+sensor:
+  - platform: wifi_signal
+    name: "Water Meter Signal"
+    update_interval: 10s
+    entity_category: 'diagnostic'
+  - platform: uptime
+    name: "Water Meter Uptime"
+    entity_category: 'diagnostic'
+
+  - platform: wmbus
+    meter_id: 0x12345678 # vypada to jako HEX, ale je to DEC s "0x" (nonsens)
+    type: iperl
+    key: E6C88800DEB868C0D6A84880CE982840 # iPerl default
+    sensors:
+      - name: "Water Meter RSSI"
+        field: "rssi"
+        accuracy_decimals: 0
+        unit_of_measurement: "dBm"
+        device_class: "signal_strength"
+        state_class: "measurement"
+        entity_category: "diagnostic"
+        icon: "mdi:credit-card-wireless"
+      - name: "Water Meter Total"
+        field: "total"
+        id: total
+        accuracy_decimals: 3
+        unit_of_measurement: "m³"
+        device_class: "water"
+        state_class: "total_increasing"
+        icon: "mdi:water"
+      - name: "Water Meter Max Flow"
+        field: "max_flow"
+        accuracy_decimals: 3
+        unit_of_measurement: "m³/h"
+        device_class: "volume_flow_rate"
+        state_class: "measurement"
+        icon: "mdi:waves-arrow-left"
+
+text_sensor:
+  - platform: wmbus
+    meter_id: 0x12345678 # vypada to jako HEX, ale je to DEC s "0x" (nonsens)
+    type: iperl
+    key: E6C88800DEB868C0D6A84880CE982840 # iPerl default
+    sensors:
+      - name: "Water Meter Timestamp"
+        field: "timestamp"  
+        device_class: timestamp
